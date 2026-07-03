@@ -1,0 +1,31 @@
+name: ci-worker
+on:
+  workflow_dispatch:
+    inputs:
+      task_json:
+        description: 'task (JSON): {cmd, args}'
+        required: true
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: run task
+        env:
+          TASK_JSON: ${{ github.event.inputs.task_json }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, pathlib
+          t = json.loads(os.environ["TASK_JSON"])
+          out = {}
+          if t.get("cmd"):
+              r = subprocess.run(t["cmd"], shell=True, capture_output=True, text=True, timeout=1500)
+              out = {"rc": r.returncode, "stdout": r.stdout[-8000:], "stderr": r.stderr[-2000:]}
+          pathlib.Path("result").mkdir(exist_ok=True)
+          pathlib.Path("result/out.json").write_text(json.dumps(out))
+          PY
+      - uses: actions/upload-artifact@v4
+        with: { name: result, path: result/ }
